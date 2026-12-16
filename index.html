@@ -352,7 +352,7 @@ details.belum p{margin:6px 0 0;font-size:12.5px;color:var(--abu)}
 <script type="module">
 // Koneksi Firebase Realtime Database
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
-import { getDatabase, ref, set, get, push, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js';
+import { getDatabase, ref, set, get, push, remove, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js';
 
 const firebaseConfig = {
   apiKey: 'AIzaSyClWdkNai86T-Spwu5SeUGEjIEsSsnlLZc',
@@ -368,6 +368,7 @@ const db = getDatabase(initializeApp(firebaseConfig));
 window.DB = {
   kunciBaru: (jalur) => push(ref(db, jalur)).key,
   simpan: (jalur, data) => set(ref(db, jalur), { ...data, waktu: serverTimestamp() }),
+  hapus: (jalur) => remove(ref(db, jalur)),
   ambil: async (jalur) => { const s = await get(ref(db, jalur)); return s.exists() ? s.val() : {}; },
 };
 window.dispatchEvent(new Event('db-siap'));
@@ -883,6 +884,16 @@ const tungguDB = () => (window.DB ? Promise.resolve() : new Promise((ok, gagal) 
   setTimeout(() => gagal(new Error('Koneksi ke database belum siap. Periksa internet, lalu tekan Muat ulang.')), 15000);
 }));
 
+// Tandai kiriman ganda: siswa + pengisi yang sama (kiriman pertama dianggap asli).
+function tandaiGanda() {
+  const lihat = new Set();
+  semuaData.forEach((d) => {
+    const k = d.siswa ? `${d.siswa}|${d.responden}` : null;
+    d.duplikat = Boolean(k && lihat.has(k));
+    if (k) lihat.add(k);
+  });
+}
+
 async function muatAdmin() {
   $('admin-info').textContent = 'Memuat data…';
   $('isi-admin').innerHTML = '<div class="kartu"><p class="kosong">Memuat data…</p></div>';
@@ -890,13 +901,7 @@ async function muatAdmin() {
     await tungguDB();
     const obj = await DB.ambil(JALUR);
     semuaData = Object.entries(obj).map(([id, v]) => ({ id, ...v })).sort((a, b) => (a.waktu || 0) - (b.waktu || 0));
-    // Tandai kiriman ganda: siswa + pengisi yang sama.
-    const lihat = new Set();
-    semuaData.forEach((d) => {
-      const k = d.siswa ? `${d.siswa}|${d.responden}` : null;
-      d.duplikat = Boolean(k && lihat.has(k));
-      if (k) lihat.add(k);
-    });
+    tandaiGanda();
     gambarAdmin();
   } catch (err) {
     $('admin-info').textContent = 'Gagal memuat';
@@ -1002,12 +1007,18 @@ function gambarAdmin() {
   }
 
   if (tabAdmin === 'responden') {
-    h += `<div class="kartu"><h3>Data responden</h3><div class="gulir"><table class="tabel"><thead><tr><th>#</th><th>Waktu</th><th>Kelas</th><th>Siswa</th><th>Diisi oleh</th><th>Nama orang tua</th><th class="angka">Indeks</th><th></th></tr></thead><tbody>${
+    const nGanda = data.filter((d) => d.duplikat).length;
+    h += `<div class="kartu"><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px">
+      <h3 style="margin:0;flex:1">Data responden</h3>
+      ${nGanda ? `<button type="button" class="ed-kecil" data-pilih="ganda">Pilih semua yang ganda (${nGanda})</button>` : ''}
+      <button type="button" class="ed-kecil" id="hapus-terpilih" style="background:#fdecea;border-color:#f4c0b5;color:#b23a26" disabled>Hapus terpilih</button></div>
+      <div class="gulir"><table class="tabel"><thead><tr><th><input type="checkbox" id="pilih-semua" aria-label="Pilih semua"></th><th>#</th><th>Waktu</th><th>Kelas</th><th>Siswa</th><th>Diisi oleh</th><th>Nama orang tua</th><th class="angka">Indeks</th><th></th><th></th></tr></thead><tbody>${
       data.map((d, i) => {
         const v = Object.values(d.jawaban || {}).filter((x) => x in SKOR);
         const puas = pct(v.filter((x) => x !== 'KP').length, v.length);
-        return `<tr><td>${i + 1}</td><td>${tgl(d.waktu)}</td><td>${esc(d.kelas)}</td><td>${d.anonim ? '<i>Anonim</i>' : esc(d.siswa)}</td><td>${esc(d.responden)}</td><td>${esc(d.nama || '-')}</td><td class="angka">${puas}%</td><td>${d.duplikat ? '<span class="lencana-k merah">Ganda</span>' : ''}</td></tr>`;
-      }).join('')}</tbody></table></div><p class="bantu">"Ganda" = siswa dan pengisi yang sama sudah pernah mengirim sebelumnya. Kiriman ganda tetap dihitung di rekap; hapus lewat Firebase Console bila perlu.</p></div>`;
+        return `<tr><td><input type="checkbox" class="pilih-r" value="${esc(d.id)}" aria-label="Pilih responden ${i + 1}"></td><td>${i + 1}</td><td>${tgl(d.waktu)}</td><td>${esc(d.kelas)}</td><td>${d.anonim ? '<i>Anonim</i>' : esc(d.siswa)}</td><td>${esc(d.responden)}</td><td>${esc(d.nama || '-')}</td><td class="angka">${puas}%</td><td>${d.duplikat ? '<span class="lencana-k merah">Ganda</span>' : ''}</td>
+          <td><button type="button" class="ed-kecil" data-hapus="${esc(d.id)}" title="Hapus responden ini" style="padding:4px 9px">🗑</button></td></tr>`;
+      }).join('')}</tbody></table></div><p class="bantu">"Ganda" = siswa dan pengisi yang sama sudah pernah mengirim sebelumnya; kiriman pertama dianggap yang asli. Jawaban yang dihapus hilang permanen dari database dan tidak bisa dikembalikan, jadi unduh Excel dulu sebagai cadangan bila perlu.</p></div>`;
   }
 
   $('isi-admin').innerHTML = h;
@@ -1603,6 +1614,56 @@ async function simpanDraf() {
 }
 
 window.addEventListener('beforeunload', (e) => { if (drafBerubah && !$('admin').hidden) { e.preventDefault(); e.returnValue = ''; } });
+
+
+// ---------- Hapus responden ----------
+function perbaruiPilihan() {
+  const n = document.querySelectorAll('.pilih-r:checked').length;
+  const b = $('hapus-terpilih');
+  if (!b) return;
+  b.disabled = !n;
+  b.textContent = n ? `Hapus terpilih (${n})` : 'Hapus terpilih';
+}
+
+async function hapusResponden(ids) {
+  const target = semuaData.filter((d) => ids.includes(d.id));
+  if (!target.length) return;
+  const daftar = target.slice(0, 8).map((d) => `• ${d.kelas} – ${d.anonim ? 'Anonim' : d.siswa} (${d.responden})`).join('\n');
+  const lagi = target.length > 8 ? `\n…dan ${target.length - 8} lainnya` : '';
+  if (!confirm(`Hapus ${target.length} jawaban responden berikut secara permanen?\n\n${daftar}${lagi}\n\nTindakan ini tidak bisa dibatalkan.`)) return;
+  const gagal = [];
+  try { await tungguDB(); } catch (err) { return alert(err.message); }
+  for (const d of target) {
+    try { await DB.hapus(`${JALUR}/${d.id}`); } catch (err) { gagal.push(err); }
+  }
+  const terhapus = new Set(target.map((d) => d.id));
+  if (!gagal.length) semuaData = semuaData.filter((d) => !terhapus.has(d.id));
+  tandaiGanda();
+  gambarAdmin();
+  if (gagal.length) {
+    alert(/PERMISSION_DENIED/i.test(gagal[0].message)
+      ? 'Firebase menolak penghapusan. Pastikan Rules terbaru (yang mengizinkan hapus) sudah dipasang.'
+      : `Sebagian jawaban gagal dihapus: ${gagal[0].message}`);
+    muatAdmin();
+  }
+}
+
+$('isi-admin').addEventListener('change', (e) => {
+  if (tabAdmin !== 'responden') return;
+  if (e.target.id === 'pilih-semua') document.querySelectorAll('.pilih-r').forEach((c) => { c.checked = e.target.checked; });
+  perbaruiPilihan();
+});
+$('isi-admin').addEventListener('click', (e) => {
+  if (tabAdmin !== 'responden') return;
+  const satu = e.target.closest('[data-hapus]');
+  if (satu) return hapusResponden([satu.dataset.hapus]);
+  if (e.target.closest('[data-pilih=ganda]')) {
+    const ganda = new Set(semuaData.filter((d) => d.duplikat).map((d) => d.id));
+    document.querySelectorAll('.pilih-r').forEach((c) => { c.checked = ganda.has(c.value); });
+    return perbaruiPilihan();
+  }
+  if (e.target.id === 'hapus-terpilih') hapusResponden([...document.querySelectorAll('.pilih-r:checked')].map((c) => c.value));
+});
 
 if (adminMasuk() && location.hash === '#admin') bukaAdmin();
 </script>
