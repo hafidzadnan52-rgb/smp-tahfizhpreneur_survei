@@ -181,6 +181,27 @@ textarea{resize:vertical;min-height:96px}
 .masukan-list li{padding:10px 0;border-bottom:1px solid var(--garis);font-size:14px}
 .masukan-list li small{display:block;color:var(--abu);font-size:12px;margin-bottom:2px}
 .kosong{color:var(--abu);font-size:14px;padding:6px 0}
+.ed-bar{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);width:min(1064px,calc(100% - 24px));z-index:3;box-shadow:0 10px 30px rgba(0,0,0,.18);display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#fffbe6;border:1px solid #f3dd8a;border-radius:14px;padding:10px 12px;margin-bottom:14px}
+.ed-bar .info{flex:1;min-width:200px;font-size:13px;color:#6b5a12}
+.ed-bar button,.ed-kecil{border:1px solid var(--garis);background:#fff;border-radius:9px;padding:7px 11px;font-weight:700;font-size:13px;cursor:pointer;color:var(--tinta)}
+.ed-bar button.simpan{background:var(--hijau);color:#fff;border-color:var(--hijau)}
+.ed-bar button:disabled{opacity:.5;cursor:default}
+.ed-kepala{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+.ed-kepala b{flex:1;font-size:15px;color:var(--hijau)}
+.ed-alat{display:flex;gap:4px;flex:0 0 auto}
+.ed-alat button{width:32px;height:32px;border:1px solid var(--garis);background:#fff;border-radius:8px;cursor:pointer;font-size:14px;color:var(--abu)}
+.ed-alat button:hover{border-color:var(--hijau-2);color:var(--hijau)}
+.ed-alat button.hapus:hover{border-color:var(--merah);color:var(--merah)}
+.ed-alat button:disabled{opacity:.35;cursor:default}
+.ed-baris{display:grid;grid-template-columns:70px 1fr;gap:10px;margin-bottom:10px}
+.ed-lbl{display:block;font-size:12px;font-weight:700;color:var(--abu);margin-bottom:4px}
+.isi-admin input[type=text],.isi-admin textarea{padding:9px 11px;font-size:14px;background:#fff}
+.isi-admin textarea{min-height:0}
+.ed-item{display:grid;grid-template-columns:34px 1fr auto;gap:8px;align-items:start;padding:8px 0;border-top:1px dashed var(--garis)}
+.ed-no{height:34px;border-radius:8px;background:#eaf4ee;color:var(--hijau);font-weight:800;font-size:13px;display:grid;place-items:center}
+.ed-cek{display:flex;gap:8px;align-items:center;font-size:13.5px;font-weight:600;margin:4px 0 10px;cursor:pointer}
+.ed-cek input{width:17px;height:17px;accent-color:var(--hijau)}
+.ed-tambah{width:100%;border:1.5px dashed #9fcfa9;background:#f4faf6;color:var(--hijau);border-radius:10px;padding:10px;font-weight:700;cursor:pointer;margin-top:6px}
 details.belum summary{cursor:pointer;font-size:12.5px;color:var(--biru-2);font-weight:600}
 details.belum p{margin:6px 0 0;font-size:12.5px;color:var(--abu)}
 @media (max-width:560px){
@@ -220,7 +241,8 @@ details.belum p{margin:6px 0 0;font-size:12.5px;color:var(--abu)}
 </header>
 
 <main class="panel" id="panel">
-  <div class="kepala" id="kepala">
+  <div class="kartu" id="memuat" style="margin-top:14px;text-align:center;color:var(--abu)">Memuat pertanyaan survei…</div>
+  <div class="kepala" id="kepala" hidden>
     <div class="baris">
       <div><div class="langkah" id="langkah"></div><div class="judul-l" id="judul-l"></div></div>
       <div class="hit" id="hitung"></div>
@@ -229,7 +251,7 @@ details.belum p{margin:6px 0 0;font-size:12.5px;color:var(--abu)}
     <nav class="titik" id="titik" aria-label="Bagian survei"></nav>
   </div>
 
-  <form id="form" novalidate>
+  <form id="form" novalidate hidden>
     <!-- Identitas -->
     <section class="halaman" data-judul="Identitas">
       <div class="kartu">
@@ -322,6 +344,7 @@ details.belum p{margin:6px 0 0;font-size:12.5px;color:var(--abu)}
     <button type="button" data-tab="pernyataan">Per pernyataan</button>
     <button type="button" data-tab="masukan">Kritik &amp; saran</button>
     <button type="button" data-tab="responden">Data responden</button>
+    <button type="button" data-tab="edit">✏️ Edit pertanyaan</button>
   </nav>
   <div class="isi-admin" id="isi-admin"></div>
 </div>
@@ -371,7 +394,7 @@ const PILIHAN = [
 
 // Nomor pernyataan dipakai sebagai kunci jawaban di database:
 // jangan mengubah nomor setelah survei mulai diisi.
-const BAGIAN = [
+const BAGIAN_BAWAAN = [
   { judul: 'Kegiatan Belajar Mengajar', ikon: '📘', ket: 'Pembelajaran di kelas dan penilaian hasil belajar.', item: [
     [1, 'Kualitas pelaksanaan kegiatan pembelajaran di sekolah.'],
     [2, 'Metode pembelajaran yang menarik, interaktif, dan sesuai kebutuhan siswa.'],
@@ -446,7 +469,7 @@ const BAGIAN = [
   ] },
 ];
 
-const MASUKAN = [
+const MASUKAN_BAWAAN = [
   ['m1', 'Program atau pelayanan apa yang sudah berjalan baik dan perlu dipertahankan?', false],
   ['m2', 'Program atau pelayanan apa yang masih perlu ditingkatkan?', false],
   ['m3', 'Apa harapan, kritik, dan saran Ayah dan Bunda untuk semester berikutnya?', true],
@@ -454,7 +477,14 @@ const MASUKAN = [
 // ================================================
 
 const $ = (id) => document.getElementById(id);
-const TOTAL = BAGIAN.reduce((n, b) => n + b.item.length, 0);
+const salin = (o) => JSON.parse(JSON.stringify(o));
+// Pertanyaan aktif: bawaan di atas, atau hasil edit admin yang tersimpan di Firebase.
+let BAGIAN = salin(BAGIAN_BAWAAN);
+let MASUKAN = salin(MASUKAN_BAWAAN);
+let TOTAL = 0;
+let NOMOR = {}; // id pernyataan -> nomor urut yang tampil
+let ATUR = { idTerakhir: 50, mTerakhir: 3, waktu: null };
+const JALUR_ATUR = `survei_ortu_smp_pengaturan/${JALUR.split('/')[1]}`;
 const DRAF = 'survei-ortu-smpcq-draf';
 
 function el(tag, props = {}, ...anak) {
@@ -465,7 +495,6 @@ function el(tag, props = {}, ...anak) {
 
 document.querySelectorAll('.semester').forEach((e) => { e.textContent = SEMESTER; });
 document.querySelector('.semester-ta').textContent = `${SEMESTER} · TA ${TAHUN_AJARAN}`;
-$('jml-soal').textContent = `${TOTAL} pernyataan`;
 
 // ---------- Latar foto bergantian ----------
 (() => {
@@ -484,6 +513,14 @@ $('jml-soal').textContent = `${TOTAL} pernyataan`;
 const keterangan = el('div', { className: 'skala-ket' },
   ...PILIHAN.map(([, t, w]) => { const s = el('span', {}, t); s.style.setProperty('--w', w); return s; }));
 
+function susunFormulir() {
+$('bagian').replaceChildren();
+$('masukan').replaceChildren();
+NOMOR = {};
+let urut = 0;
+BAGIAN.forEach((b) => b.item.forEach(([id]) => { NOMOR[id] = ++urut; }));
+TOTAL = urut;
+$('jml-soal').textContent = `${TOTAL} pernyataan`;
 BAGIAN.forEach((b, idx) => {
   const kartu = el('div', { className: 'kartu' },
     el('div', { className: 'kartu-judul' },
@@ -503,7 +540,7 @@ BAGIAN.forEach((b, idx) => {
       grup.append(lab);
     });
     kartu.append(el('fieldset', { className: 'soal' },
-      el('legend', {}, el('b', { textContent: no }), el('span', { textContent: teks })), grup));
+      el('legend', {}, el('b', { textContent: NOMOR[no] }), el('span', { textContent: teks })), grup));
   });
   const hal = el('section', { className: 'halaman' }, kartu);
   hal.dataset.judul = b.judul;
@@ -516,6 +553,8 @@ MASUKAN.forEach(([k, teks, wajib]) => {
     el('textarea', { id: k, rows: 4, maxLength: 2000 }),
     el('p', { className: 'salah', id: `e-${k}`, hidden: true })));
 });
+susunLangkah();
+}
 
 function lewati(kartu, ya) {
   kartu.querySelector('.cek-lewati').checked = ya;
@@ -588,9 +627,12 @@ $('bagian').addEventListener('change', (e) => {
 $('masukan').addEventListener('input', (e) => { salah(e.target.id); berubah(); });
 
 // ---------- Langkah demi langkah ----------
-const halaman = [...document.querySelectorAll('.halaman')];
+let halaman = [];
 let kini = 0;
 
+function susunLangkah() {
+halaman = [...document.querySelectorAll('.halaman')];
+$('titik').replaceChildren();
 halaman.forEach((h, i) => {
   const t = el('button', { type: 'button', textContent: h.dataset.judul });
   t.addEventListener('click', () => {
@@ -601,6 +643,7 @@ halaman.forEach((h, i) => {
   });
   $('titik').append(t);
 });
+}
 
 function lengkap(i) {
   const h = halaman[i];
@@ -617,7 +660,7 @@ function tandaiTitik() {
 }
 
 function buka(i, gulir = true) {
-  halaman[kini].classList.remove('kini');
+  halaman.forEach((h) => h.classList.remove('kini'));
   kini = i;
   halaman[kini].classList.add('kini');
   $('langkah').textContent = `Bagian ${i + 1} dari ${halaman.length}`;
@@ -729,9 +772,50 @@ async function kirim() {
   }
 }
 
-pulihkan();
-buka(0, false);
-berubah();
+// ---------- Memuat pertanyaan lalu menampilkan survei ----------
+function cekAtur(c) {
+  const ids = new Set();
+  const okB = Array.isArray(c?.bagian) && c.bagian.length && c.bagian.every((b) => typeof b.judul === 'string' && b.judul.trim()
+    && Array.isArray(b.item) && b.item.length && b.item.every(([id, teks]) => Number.isInteger(id) && !ids.has(id) && ids.add(id) && typeof teks === 'string' && teks.trim()));
+  const mids = new Set();
+  const okM = Array.isArray(c?.masukan) && c.masukan.every(([k, teks]) => /^m\d+$/.test(k) && !mids.has(k) && mids.add(k) && typeof teks === 'string' && teks.trim());
+  return okB && okM;
+}
+
+function terapkanAtur(o) {
+  try {
+    const c = JSON.parse(o.json);
+    if (!cekAtur(c)) return false;
+    BAGIAN = c.bagian;
+    MASUKAN = c.masukan;
+    ATUR = { idTerakhir: c.idTerakhir || 50, mTerakhir: c.mTerakhir || 3, waktu: o.waktu || null };
+    return true;
+  } catch { return false; }
+}
+
+function mulaiSurvei() {
+  susunFormulir();
+  pulihkan();
+  kini = 0;
+  buka(0, false);
+  berubah();
+  $('memuat').hidden = true;
+  $('form').hidden = false;
+  $('kepala').hidden = false;
+}
+
+(async () => {
+  try {
+    await new Promise((ok, gagal) => {
+      if (window.DB) return ok();
+      window.addEventListener('db-siap', ok, { once: true });
+      setTimeout(gagal, 8000);
+    });
+    const o = await Promise.race([DB.ambil(JALUR_ATUR), new Promise((_, g) => setTimeout(g, 8000))]);
+    if (o?.json) terapkanAtur(o);
+  } catch { /* pakai pertanyaan bawaan */ }
+  mulaiSurvei();
+})();
 
 // ================== ADMIN ==================
 const SKOR = { SP: 3, P: 2, KP: 1 };
@@ -842,6 +926,7 @@ const legenda = () => `<div class="legenda">${PILIHAN.map(([, t, w]) => `<span s
 const tgl = (w) => (w ? new Date(w).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '-');
 
 function gambarAdmin() {
+  if (tabAdmin === 'edit') return gambarEditor();
   const data = dataTerpilih();
   const kelasPilih = $('admin-kelas').value;
   $('admin-info').textContent = `${SEMESTER} · TA ${TAHUN_AJARAN} · ${data.length} responden${kelasPilih ? ` (${kelasPilih})` : ''}`;
@@ -893,12 +978,12 @@ function gambarAdmin() {
     const baris = semuaItem.map(([no, teks]) => ({ no, teks, ...hitungItem(data, no) }));
     const terendah = [...baris].filter((b) => b.n).sort((a, b) => a.rata - b.rata).slice(0, 5);
     h += `<div class="kartu"><h3>5 pernyataan dengan skor terendah (perlu perhatian)</h3><ol style="margin:0;padding-left:20px">${
-      terendah.map((b) => `<li style="margin-bottom:6px"><b>${b.no}.</b> ${esc(b.teks)} <span class="lencana-k merah">${b.rata.toFixed(2)} · ${b.puas}% puas</span></li>`).join('')}</ol></div>`;
+      terendah.map((b) => `<li style="margin-bottom:6px"><b>${NOMOR[b.no]}.</b> ${esc(b.teks)} <span class="lencana-k merah">${b.rata.toFixed(2)} · ${b.puas}% puas</span></li>`).join('')}</ol></div>`;
     BAGIAN.forEach((bg) => {
       h += `<div class="kartu"><h3>${esc(bg.judul)}</h3>${legenda()}<div class="gulir"><table class="tabel"><thead><tr><th>No</th><th>Pernyataan</th><th class="angka">n</th><th class="angka">SP</th><th class="angka">P</th><th class="angka">KP</th><th class="angka">Rata²</th><th>Sebaran</th></tr></thead><tbody>`;
       bg.item.forEach(([no, teks]) => {
         const x = hitungItem(data, no);
-        h += `<tr><td>${no}</td><td>${esc(teks)}</td><td class="angka">${x.n}</td><td class="angka">${pct(x.SP, x.n)}%</td><td class="angka">${pct(x.P, x.n)}%</td><td class="angka">${pct(x.KP, x.n)}%</td><td class="angka"><b>${x.n ? x.rata.toFixed(2) : '-'}</b></td><td>${batang(x)}</td></tr>`;
+        h += `<tr><td>${NOMOR[no]}</td><td>${esc(teks)}</td><td class="angka">${x.n}</td><td class="angka">${pct(x.SP, x.n)}%</td><td class="angka">${pct(x.P, x.n)}%</td><td class="angka">${pct(x.KP, x.n)}%</td><td class="angka"><b>${x.n ? x.rata.toFixed(2) : '-'}</b></td><td>${batang(x)}</td></tr>`;
       });
       h += '</tbody></table></div>';
       if (bg.lewati) h += `<p class="bantu">${data.filter((d) => d.jawaban?.[bg.item[0][0]] === 'TI').length} responden melewati bagian ini (anak tidak ikut ekstrakurikuler).</p>`;
@@ -1262,7 +1347,7 @@ function susunExcel() {
     const ind = fr(r.SP + r.P, r.n);
     const merah = r.n && ind < 0.6;
     const peringkat = urut.indexOf(r) + 1;
-    r3.push([{ v: r.no, s: S.bulat }, { v: r.bagian, s: S.teks }, { v: r.teks, s: S.teks }, { v: r.n, s: S.bulat }, { v: r.SP, s: S.bulat }, { v: r.P, s: S.bulat }, { v: r.KP, s: S.bulat },
+    r3.push([{ v: NOMOR[r.no], s: S.bulat }, { v: r.bagian, s: S.teks }, { v: r.teks, s: S.teks }, { v: r.n, s: S.bulat }, { v: r.SP, s: S.bulat }, { v: r.P, s: S.bulat }, { v: r.KP, s: S.bulat },
       { v: fr(r.SP, r.n), s: S.persen }, { v: fr(r.P, r.n), s: S.persen }, { v: fr(r.KP, r.n), s: S.persen },
       { v: r.rata, s: merah ? S.desimalMerah : S.desimal }, { v: ind, s: merah ? S.persenMerah : S.persen },
       { v: r.n ? kategori(ind) : '-', s: merah ? S.teksMerah : S.teks }, { v: peringkat || '-', s: peringkat && peringkat <= 5 ? S.teksMerah : S.bulat }]);
@@ -1272,12 +1357,12 @@ function susunExcel() {
   r3.push(null);
   r3.push([{ v: 'Peringkat terendah 1–5 (merah) = pernyataan dengan rata-rata skor paling rendah; prioritas perbaikan semester berikutnya.', s: S.catatan }]);
   // label kategori grafik: "Q1", "Q2", ... pada kolom tersembunyi? Pakai kolom No sebagai teks lewat kolom tambahan.
-  r3.forEach((row, i) => { if (i >= pAwal && i <= pAkhir) row[14] = { v: `${itemRows[i - pAwal].no}. ${itemRows[i - pAwal].teks.slice(0, 48)}${itemRows[i - pAwal].teks.length > 48 ? '…' : ''}` }; });
+  r3.forEach((row, i) => { if (i >= pAwal && i <= pAkhir) row[14] = { v: `${NOMOR[itemRows[i - pAwal].no]}. ${itemRows[i - pAwal].teks.slice(0, 48)}${itemRows[i - pAwal].teks.length > 48 ? '…' : ''}` }; });
   r3[3][14] = { v: 'Label grafik', s: S.header };
   const grafikItem = [
     { judul: 'Sebaran penilaian per pernyataan', arah: 'bar', kelompok: 'percentStacked', kat: [pAwal, pAkhir, 14], label: true, format: '0%',
       seri: [{ nama: 'Sangat Puas', kolom: 7, warna: WS.SP }, { nama: 'Puas', kolom: 8, warna: WS.P }, { nama: 'Kurang Puas', kolom: 9, warna: WS.KP }],
-      nilaiKat: itemRows.map((r) => `${r.no}. ${r.teks.slice(0, 48)}${r.teks.length > 48 ? '…' : ''}`),
+      nilaiKat: itemRows.map((r) => `${NOMOR[r.no]}. ${r.teks.slice(0, 48)}${r.teks.length > 48 ? '…' : ''}`),
       nilaiSeri: [itemRows.map((r) => fr(r.SP, r.n)), itemRows.map((r) => fr(r.P, r.n)), itemRows.map((r) => fr(r.KP, r.n))],
       posisi: { c1: 16, r1: 3, c2: 30, r2: 3 + Math.max(40, Math.round(itemRows.length * 1.6)) } },
   ];
@@ -1301,7 +1386,7 @@ function susunExcel() {
 
   // ===== Lembar 5: Data Responden =====
   const r5 = [];
-  const kepala5 = ['No', 'Waktu', 'Kelas', 'Siswa', 'Diisi oleh', 'Nama orang tua', 'Anonim', 'Ganda', 'Indeks pribadi', ...semuaItem.map((it) => `Q${it.no}`), ...MASUKAN.map(([, t]) => t)];
+  const kepala5 = ['No', 'Waktu', 'Kelas', 'Siswa', 'Diisi oleh', 'Nama orang tua', 'Anonim', 'Ganda', 'Indeks pribadi', ...semuaItem.map((it) => `Q${NOMOR[it.no]}`), ...MASUKAN.map(([, t]) => t)];
   r5.push(kepala5.map((v) => ({ v, s: S.header })));
   data.forEach((d, i) => {
     const v = Object.values(d.jawaban || {}).filter((z) => z in SKOR);
@@ -1341,6 +1426,183 @@ $('admin-unduh').addEventListener('click', async () => {
     tombol.textContent = 'Unduh Excel';
   }
 });
+
+// ---------- Editor pertanyaan (admin) ----------
+let draf = null;       // salinan yang sedang diedit
+let drafBerubah = false;
+
+function mulaiDraf() {
+  draf = { bagian: salin(BAGIAN), masukan: salin(MASUKAN), idTerakhir: ATUR.idTerakhir, mTerakhir: ATUR.mTerakhir };
+  draf.idTerakhir = Math.max(draf.idTerakhir, ...draf.bagian.flatMap((b) => b.item.map(([id]) => id)));
+  draf.mTerakhir = Math.max(draf.mTerakhir, ...draf.masukan.map(([k]) => Number(k.slice(1))));
+  drafBerubah = false;
+}
+
+const tombolAlat = (aksi, data, n, i) => `<div class="ed-alat">
+  <button type="button" title="Naikkan" data-aksi="${aksi}-naik" ${data} ${i === 0 ? 'disabled' : ''}>↑</button>
+  <button type="button" title="Turunkan" data-aksi="${aksi}-turun" ${data} ${i === n - 1 ? 'disabled' : ''}>↓</button>
+  <button type="button" title="Hapus" class="hapus" data-aksi="${aksi}-hapus" ${data}>✕</button></div>`;
+
+function gambarEditor() {
+  if (!draf) mulaiDraf();
+  $('admin-info').textContent = `${SEMESTER} · TA ${TAHUN_AJARAN} · Edit pertanyaan`;
+  let urut = 0;
+  const jumlah = draf.bagian.reduce((n, b) => n + b.item.length, 0);
+  let h = `<div class="ed-bar"><div class="info" id="ed-info">${drafBerubah ? '<b>Ada perubahan yang belum disimpan.</b>' : `Pertanyaan aktif: ${draf.bagian.length} bagian, ${jumlah} pernyataan.`}
+    ${ATUR.waktu ? ` Terakhir disimpan ${tgl(ATUR.waktu)}.` : ' Saat ini memakai pertanyaan bawaan.'}</div>
+    <button type="button" data-aksi="batal" ${drafBerubah ? '' : 'disabled'}>Batalkan perubahan</button>
+    <button type="button" data-aksi="bawaan">Kembalikan ke bawaan</button>
+    <button type="button" class="simpan" data-aksi="simpan" ${drafBerubah ? '' : 'disabled'}>Simpan ke survei</button></div>
+    <div class="kartu" style="background:#eef7fc;box-shadow:none;border:1px dashed #9fcfe8;font-size:13.5px">
+    Perubahan langsung berlaku untuk orang tua yang <b>membuka survei setelah disimpan</b>. Jika survei sudah mulai diisi, sebaiknya hanya memperbaiki redaksi.
+    Menghapus pernyataan tidak menghapus jawaban lama, tetapi pernyataan itu tidak lagi muncul di rekap. Pilihan jawaban (Sangat Puas, Puas, Kurang Puas) tetap sama untuk semua pernyataan.</div>`;
+
+  draf.bagian.forEach((b, bi) => {
+    const d = `data-b="${bi}"`;
+    h += `<div class="kartu"><div class="ed-kepala"><b>Bagian ${bi + 1}</b>${tombolAlat('bagian', d, draf.bagian.length, bi)}</div>
+      <div class="ed-baris"><div><span class="ed-lbl">Ikon</span><input type="text" maxlength="4" value="${esc(b.ikon || '')}" data-f="ikon" ${d} style="text-align:center"></div>
+      <div><span class="ed-lbl">Judul bagian</span><input type="text" maxlength="60" value="${esc(b.judul)}" data-f="judul" ${d}></div></div>
+      <span class="ed-lbl">Keterangan singkat</span><input type="text" maxlength="150" value="${esc(b.ket || '')}" data-f="ket" ${d} style="margin-bottom:10px">
+      <label class="ed-cek"><input type="checkbox" data-f="bolehLewati" ${d} ${b.lewati ? 'checked' : ''}> Orang tua boleh melewati bagian ini</label>
+      ${b.lewati ? `<input type="text" maxlength="100" value="${esc(b.lewati)}" data-f="lewati" ${d} placeholder="Contoh: Anak saya tidak mengikuti ekstrakurikuler" style="margin-bottom:10px">` : ''}
+      <span class="ed-lbl">Pernyataan</span>`;
+    b.item.forEach(([, teks], ii) => {
+      const di = `${d} data-i="${ii}"`;
+      h += `<div class="ed-item"><div class="ed-no">${++urut}</div><textarea rows="2" maxlength="300" data-f="item" ${di}>${esc(teks)}</textarea>${tombolAlat('item', di, b.item.length, ii)}</div>`;
+    });
+    h += `<button type="button" class="ed-tambah" data-aksi="tambah-item" ${d}>+ Tambah pernyataan</button></div>`;
+  });
+  h += `<button type="button" class="ed-tambah" data-aksi="tambah-bagian" style="margin-bottom:14px;padding:14px">+ Tambah bagian baru</button>`;
+
+  h += `<div class="kartu"><div class="ed-kepala"><b>Isian kritik, saran, dan masukan</b></div>`;
+  draf.masukan.forEach(([, teks, wajib], mi) => {
+    const d = `data-m="${mi}"`;
+    h += `<div class="ed-item" style="grid-template-columns:1fr auto"><div><textarea rows="2" maxlength="300" data-f="mteks" ${d}>${esc(teks)}</textarea>
+      <label class="ed-cek" style="margin:6px 0 0"><input type="checkbox" data-f="wajib" ${d} ${wajib ? 'checked' : ''}> Wajib diisi</label></div>${tombolAlat('masukan', d, draf.masukan.length, mi)}</div>`;
+  });
+  h += `<button type="button" class="ed-tambah" data-aksi="tambah-masukan">+ Tambah pertanyaan isian</button></div>`;
+  $('isi-admin').innerHTML = h;
+}
+
+function tandaiBerubah() {
+  if (drafBerubah) return;
+  drafBerubah = true;
+  $('ed-info').innerHTML = '<b>Ada perubahan yang belum disimpan.</b>';
+  document.querySelectorAll('.ed-bar button').forEach((b) => { b.disabled = false; });
+}
+
+const geser = (arr, i, arah) => { const j = i + arah; if (j < 0 || j >= arr.length) return; [arr[i], arr[j]] = [arr[j], arr[i]]; };
+
+$('isi-admin').addEventListener('input', (e) => {
+  if (tabAdmin !== 'edit') return;
+  const t = e.target;
+  const f = t.dataset.f;
+  if (!f) return;
+  const b = draf.bagian[t.dataset.b];
+  if (f === 'ikon' || f === 'judul' || f === 'ket' || f === 'lewati') b[f] = t.value;
+  else if (f === 'item') b.item[t.dataset.i][1] = t.value;
+  else if (f === 'mteks') draf.masukan[t.dataset.m][1] = t.value;
+  else if (f === 'wajib') draf.masukan[t.dataset.m][2] = t.checked;
+  else if (f === 'bolehLewati') {
+    if (t.checked) b.lewati = b.lewati || 'Anak saya tidak mengikuti kegiatan ini'; else delete b.lewati;
+    tandaiBerubah();
+    return gambarEditor();
+  }
+  tandaiBerubah();
+});
+
+$('isi-admin').addEventListener('click', async (e) => {
+  if (tabAdmin !== 'edit') return;
+  const t = e.target.closest('[data-aksi]');
+  if (!t) return;
+  const aksi = t.dataset.aksi;
+  const bi = Number(t.dataset.b);
+  const ii = Number(t.dataset.i);
+  const mi = Number(t.dataset.m);
+  const B = draf.bagian;
+
+  if (aksi === 'simpan') return simpanDraf();
+  if (aksi === 'batal') { if (confirm('Batalkan semua perubahan yang belum disimpan?')) { mulaiDraf(); gambarEditor(); } return; }
+  if (aksi === 'bawaan') {
+    if (!confirm('Ganti semua pertanyaan dengan pertanyaan bawaan? Perubahan baru tersimpan setelah Anda menekan "Simpan ke survei".')) return;
+    const id = draf.idTerakhir; const m = draf.mTerakhir;
+    draf = { bagian: salin(BAGIAN_BAWAAN), masukan: salin(MASUKAN_BAWAAN), idTerakhir: Math.max(id, 50), mTerakhir: Math.max(m, 3) };
+    drafBerubah = true;
+    return gambarEditor();
+  }
+
+  if (aksi === 'bagian-naik') geser(B, bi, -1);
+  else if (aksi === 'bagian-turun') geser(B, bi, 1);
+  else if (aksi === 'bagian-hapus') {
+    if (B.length === 1) return alert('Survei harus memiliki minimal satu bagian.');
+    if (!confirm(`Hapus bagian "${B[bi].judul}" beserta ${B[bi].item.length} pernyataannya?`)) return;
+    B.splice(bi, 1);
+  } else if (aksi === 'item-naik') geser(B[bi].item, ii, -1);
+  else if (aksi === 'item-turun') geser(B[bi].item, ii, 1);
+  else if (aksi === 'item-hapus') {
+    if (B[bi].item.length === 1) return alert('Setiap bagian minimal berisi satu pernyataan. Hapus bagiannya jika tidak diperlukan.');
+    if (!confirm(`Hapus pernyataan:\n"${B[bi].item[ii][1]}"?`)) return;
+    B[bi].item.splice(ii, 1);
+  } else if (aksi === 'tambah-item') {
+    B[bi].item.push([++draf.idTerakhir, '']);
+  } else if (aksi === 'tambah-bagian') {
+    B.push({ judul: 'Bagian baru', ikon: '📋', ket: '', item: [[++draf.idTerakhir, '']] });
+  } else if (aksi === 'masukan-naik') geser(draf.masukan, mi, -1);
+  else if (aksi === 'masukan-turun') geser(draf.masukan, mi, 1);
+  else if (aksi === 'masukan-hapus') {
+    if (!confirm('Hapus pertanyaan isian ini?')) return;
+    draf.masukan.splice(mi, 1);
+  } else if (aksi === 'tambah-masukan') {
+    draf.masukan.push([`m${++draf.mTerakhir}`, '', false]);
+  } else return;
+
+  drafBerubah = true;
+  gambarEditor();
+  // Fokus ke kolom yang baru ditambahkan.
+  if (aksi.startsWith('tambah')) {
+    const kosong = [...$('isi-admin').querySelectorAll('textarea, input[data-f=judul]')].filter((x) => !x.value.trim() || x.value === 'Bagian baru');
+    kosong.at(-1)?.focus();
+  }
+});
+
+async function simpanDraf() {
+  // Rapikan dan periksa.
+  draf.bagian.forEach((b) => {
+    b.judul = b.judul.trim(); b.ket = (b.ket || '').trim(); b.ikon = (b.ikon || '').trim() || '📋';
+    if (b.lewati !== undefined) b.lewati = b.lewati.trim() || 'Anak saya tidak mengikuti kegiatan ini';
+    b.item.forEach((it) => { it[1] = it[1].trim(); });
+  });
+  draf.masukan.forEach((m) => { m[1] = m[1].trim(); });
+  const kosong = draf.bagian.findIndex((b) => !b.judul || b.item.some(([, t]) => !t));
+  if (kosong >= 0) { alert(`Bagian ${kosong + 1} masih ada judul atau pernyataan yang kosong. Lengkapi atau hapus dulu.`); return gambarEditor(); }
+  if (draf.masukan.some(([, t]) => !t)) { alert('Ada pertanyaan isian yang masih kosong. Lengkapi atau hapus dulu.'); return gambarEditor(); }
+  const c = { bagian: draf.bagian, masukan: draf.masukan, idTerakhir: draf.idTerakhir, mTerakhir: draf.mTerakhir };
+  if (!cekAtur(c)) return alert('Susunan pertanyaan tidak valid. Muat ulang halaman lalu coba lagi.');
+  if (semuaData.length && !confirm(`Sudah ada ${semuaData.length} jawaban masuk. Simpan perubahan pertanyaan sekarang?`)) return;
+
+  const tombol = document.querySelector('.ed-bar .simpan');
+  tombol.disabled = true;
+  tombol.textContent = 'Menyimpan…';
+  try {
+    await tungguDB();
+    await Promise.race([DB.simpan(JALUR_ATUR, { json: JSON.stringify(c) }), new Promise((_, g) => setTimeout(() => g(new Error('lambat')), 20000))]);
+    BAGIAN = salin(c.bagian);
+    MASUKAN = salin(c.masukan);
+    ATUR = { idTerakhir: c.idTerakhir, mTerakhir: c.mTerakhir, waktu: Date.now() };
+    mulaiSurvei(); // susun ulang formulir di halaman ini
+    mulaiDraf();
+    gambarEditor();
+    alert('Pertanyaan survei berhasil disimpan.');
+  } catch (err) {
+    alert(err.message === 'lambat' ? 'Koneksi terlalu lambat. Coba simpan lagi.'
+      : /PERMISSION_DENIED/i.test(err.message) ? 'Firebase menolak penyimpanan. Pastikan Rules untuk survei_ortu_smp_pengaturan sudah dipasang.'
+        : `Gagal menyimpan: ${err.message}`);
+    tombol.disabled = false;
+    tombol.textContent = 'Simpan ke survei';
+  }
+}
+
+window.addEventListener('beforeunload', (e) => { if (drafBerubah && !$('admin').hidden) { e.preventDefault(); e.returnValue = ''; } });
 
 if (adminMasuk() && location.hash === '#admin') bukaAdmin();
 </script>
